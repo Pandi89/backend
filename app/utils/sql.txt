@@ -1,0 +1,337 @@
+CREATE TABLE onboarding_requests (
+    id              BIGSERIAL PRIMARY KEY,
+    employee_id     BIGINT NOT NULL REFERENCES employees(id),
+    user_id         BIGINT NOT NULL REFERENCES users(id),
+
+    status          VARCHAR(20) DEFAULT 'PENDING',  -- PENDING / APPROVED / REJECTED
+
+    official_email  CITEXT,
+    rejection_reason TEXT,
+
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ DEFAULT NOW()
+);
+
+
+CREATE TABLE password_reset_tokens (
+  id          BIGSERIAL PRIMARY KEY,
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token       UUID NOT NULL UNIQUE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  used_at     TIMESTAMPTZ
+);
+
+
+
+CREATE TABLE employees (
+
+    id                  BIGSERIAL PRIMARY KEY
+
+    employee_code       VARCHAR(30) UNIQUE NOT NULL,   -- EMP0001
+
+    first_name          VARCHAR(100) NOT NULL,
+
+    last_name           VARCHAR(100),
+
+    gender              VARCHAR(20),
+
+    date_of_birth       DATE,
+
+    blood_group         VARCHAR(10),
+
+    email               CITEXT UNIQUE NOT NULL,
+
+    phone_number        VARCHAR(20),
+
+    emergency_contact   VARCHAR(20),
+
+    emergency_contact_number VARCHAR(20),
+
+    department_id       BIGINT,
+
+    designation_id      BIGINT,
+    business_unit_id   BIGINT,
+
+    manager_id          BIGINT REFERENCES employees(id),
+
+    employment_type     VARCHAR(30),  -- PERMANENT / CONTRACT / INTERN
+
+    employment_status   VARCHAR(30) DEFAULT 'ACTIVE', -- ACTIVE / INACTIVE / EXITED
+
+    date_of_joining     DATE NOT NULL,
+
+    date_of_exit        DATE,
+
+    pan_number		VARCHAR(20),
+
+    aadhar_number       VARCHAR(20),
+
+    address_line1       TEXT,
+
+    address_line2       TEXT,
+
+    city                VARCHAR(100),
+
+    state               VARCHAR(100),
+
+    country             VARCHAR(100),
+
+    postal_code         VARCHAR(20),
+
+    is_active           BOOLEAN DEFAULT TRUE,
+
+    created_by          BIGINT,
+
+    updated_by          BIGINT,
+
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+
+    updated_at          TIMESTAMPTZ DEFAULT NOW()
+
+);
+
+CREATE TABLE users (
+  id               BIGSERIAL PRIMARY KEY,
+  employee_id      BIGINT REFERENCES employees(id),
+
+  email            CITEXT UNIQUE,                     -- nullable for onboarding
+  role_id          INT REFERENCES roles(id),          -- nullable for onboarding
+
+  is_active        BOOLEAN NOT NULL DEFAULT FALSE,    -- default FALSE (important)
+
+  password_hash    TEXT,                              -- nullable until set
+  password_set_at  TIMESTAMPTZ,
+
+  last_login_at    TIMESTAMPTZ,
+
+  created_by       BIGINT,
+  updated_by       BIGINT,
+
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE password_history (
+
+  id             BIGSERIAL PRIMARY KEY,
+
+  user_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+  password_hash  TEXT NOT NULL,                   -- previous bcrypt hashes
+
+  set_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+
+);
+
+
+
+CREATE TABLE departments (
+
+    id          BIGSERIAL PRIMARY KEY,
+
+    code        VARCHAR(20) UNIQUE NOT NULL,
+
+    name        VARCHAR(100) NOT NULL,
+
+    is_active   BOOLEAN DEFAULT TRUE,
+
+    created_by          BIGINT,
+
+    updated_by          BIGINT,
+
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+
+    updated_at          TIMESTAMPTZ DEFAULT NOW()
+
+);
+
+CREATE TABLE designations (
+
+    id          BIGSERIAL PRIMARY KEY,
+
+    code        VARCHAR(20) UNIQUE NOT NULL,
+
+    name        VARCHAR(100) NOT NULL,
+
+    is_active   BOOLEAN DEFAULT TRUE,
+
+    created_by          BIGINT,
+
+    updated_by          BIGINT,
+
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+
+    updated_at          TIMESTAMPTZ DEFAULT NOW()
+
+);
+
+CREATE TABLE business_unit (
+
+    id          BIGSERIAL PRIMARY KEY,
+
+    code        VARCHAR(20) UNIQUE NOT NULL,
+
+    name        VARCHAR(100) NOT NULL,
+
+    is_active   BOOLEAN DEFAULT TRUE,
+
+    created_by          BIGINT,
+
+    updated_by          BIGINT,
+
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+
+    updated_at          TIMESTAMPTZ DEFAULT NOW()
+
+);
+
+CREATE TABLE attendance (
+
+    id              BIGSERIAL PRIMARY KEY,
+
+    employee_id     BIGINT REFERENCES employees(id),
+
+    attendance_date DATE NOT NULL,
+
+    check_in        TIMESTAMPTZ,
+
+    check_out       TIMESTAMPTZ,
+
+    status          VARCHAR(20), -- PRESENT / ABSENT / LEAVE
+
+    shift_code      VARCHAR(20)
+
+);
+
+CREATE TABLE employee_documents (
+
+    id              BIGSERIAL PRIMARY KEY,
+
+    employee_id     BIGINT REFERENCES employees(id),
+
+    document_type   VARCHAR(50), -- AADHAR / PAN / OFFER / RESUME
+
+    document_number VARCHAR(50),
+
+    file_path       TEXT,
+
+    uploaded_at     TIMESTAMPTZ DEFAULT NOW()
+
+);
+
+CREATE TABLE leave_types (
+
+    id              BIGSERIAL PRIMARY KEY,
+
+    code            VARCHAR(20) UNIQUE NOT NULL,   -- CL, SL, EL
+
+    name            VARCHAR(100) NOT NULL,         -- Casual Leave
+
+    description     TEXT,
+
+    max_per_year    NUMERIC(5,2),
+
+    carry_forward   BOOLEAN DEFAULT FALSE,
+
+    encashable      BOOLEAN DEFAULT FALSE,
+
+    is_active       BOOLEAN DEFAULT TRUE
+
+);
+
+
+CREATE TABLE employee_leave_balance (
+
+    id              BIGSERIAL PRIMARY KEY,
+
+    employee_id     BIGINT NOT NULL REFERENCES employees(id),
+
+    leave_type_id   BIGINT NOT NULL REFERENCES leave_types(id),
+
+    year            INT NOT NULL,
+
+    opening_balance NUMERIC(5,2) DEFAULT 0,
+
+    earned          NUMERIC(5,2) DEFAULT 0,
+
+    used            NUMERIC(5,2) DEFAULT 0,
+
+    closing_balance NUMERIC(5,2) GENERATED ALWAYS AS
+
+        (opening_balance + earned - used) STORED,
+
+    UNIQUE (employee_id, leave_type_id, year)
+
+);
+
+
+CREATE TABLE leave_requests (
+
+    id              BIGSERIAL PRIMARY KEY,
+
+    employee_id     BIGINT NOT NULL REFERENCES employees(id),
+
+    leave_type_id   BIGINT NOT NULL REFERENCES leave_types(id),
+
+    from_date       DATE NOT NULL,
+
+    to_date         DATE NOT NULL,
+
+    total_days      NUMERIC(5,2) NOT NULL,
+
+    reason          TEXT,
+
+    status          VARCHAR(30) DEFAULT 'PENDING',
+
+    applied_on      TIMESTAMPTZ DEFAULT NOW(),
+
+    approved_by     BIGINT REFERENCES employees(id),
+
+    approved_on     TIMESTAMPTZ,
+
+    rejection_reason TEXT
+
+);
+
+CREATE TABLE leave_approval_history (
+
+    id              BIGSERIAL PRIMARY KEY,
+
+    leave_request_id BIGINT REFERENCES leave_requests(id) ON DELETE CASCADE,
+
+    action          VARCHAR(30), -- APPROVED / REJECTED
+
+    action_by       BIGINT REFERENCES employees(id),
+
+    action_on       TIMESTAMPTZ DEFAULT NOW(),
+
+    comments        TEXT
+
+);
+
+
+CREATE TABLE holiday_calendars (
+
+    id              BIGSERIAL PRIMARY KEY,
+
+    calendar_code   VARCHAR(30) UNIQUE NOT NULL,  -- INDIA-2025
+
+    year            INT NOT NULL,
+
+    country         VARCHAR(100),
+
+    state           VARCHAR(100),
+
+    description     TEXT,
+
+    is_active       BOOLEAN DEFAULT TRUE
+
+);
+
+CREATE TABLE roles (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(50) UNIQUE NOT NULL,   -- HR / IT / USER / ADMIN
+  description TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
